@@ -9,6 +9,7 @@ import './style.css';
 import { renderScene, IW, IH } from './scene';
 import { drawGroot, GROOT_X, GROOT_Y, type Mood } from './groot';
 import { LESSONS, SPEAKER_NAMES, BUBBLE_TOPS, type Lesson, type SpeakerId } from './lessons';
+import { clack, creak, gasp, rumble, squeak, buzz, jingle, setMuted } from './audio';
 
 const app = document.querySelector<HTMLElement>('#app');
 if (app === null) throw new Error('Missing #app in index.html');
@@ -30,6 +31,7 @@ app.innerHTML = `
     <div id="bubbles"></div>
   </div>
   <div id="dock">
+    <div id="kbd" aria-label="keyboard"></div>
     <div id="slots" aria-label="the sentence"></div>
     <p id="hint">type anything — the matrix will only allow <em>one sentence</em></p>
   </div>
@@ -86,6 +88,40 @@ const slotEls: HTMLDivElement[] = SENTENCE.map((ch, i) => {
   return el;
 });
 
+// Fake keyboard on touch devices only; desktop keeps the real keyboard.
+const kbdEl = app.querySelector<HTMLElement>('#kbd');
+if (kbdEl === null) throw new Error('Missing #kbd');
+const kbdHost: HTMLElement = kbdEl;
+if (window.matchMedia('(pointer: coarse)').matches) {
+  document.body.classList.add('coarse');
+  for (const row of ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM']) {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'krow';
+    for (const ch of row) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = ch;
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        advance(true);
+      });
+      rowEl.append(b);
+    }
+    kbdHost.append(rowEl);
+  }
+  const lastRow = document.createElement('div');
+  lastRow.className = 'krow';
+  const wide = document.createElement('button');
+  wide.type = 'button';
+  wide.textContent = '···';
+  wide.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    advance(true);
+  });
+  lastRow.append(wide);
+  kbdHost.append(lastRow);
+}
+
 // --- state ------------------------------------------------------------------
 
 let phase: 'typing' | 'speaking' | 'reacting' = 'typing';
@@ -125,6 +161,7 @@ function clearPending(): void {
 // --- the hijacked keyboard ---------------------------------------------------
 
 function refuse(): void {
+  buzz();
   hintEl2.classList.add('refuse');
   hintEl2.innerHTML = 'the matrix only knows <em>one sentence</em>';
   schedule(() => {
@@ -133,9 +170,10 @@ function refuse(): void {
   }, 1200);
 }
 
-function advance(): void {
+function advance(force = false): void {
   const now = performance.now();
-  if (now - lastKeyAt < 110) return; // typewriter throttle, keeps the slots readable
+  // The throttle absorbs held-key repeats; discrete presses and taps are always real.
+  if (!force && now - lastKeyAt < 110) return; // typewriter throttle, keeps the slots readable
   lastKeyAt = now;
   if (phase !== 'typing') {
     refuse();
@@ -145,6 +183,7 @@ function advance(): void {
   if (el === undefined) return;
   el.classList.add('filled');
   filled++;
+  clack();
   if (filled === SENTENCE.length) speak();
 }
 
@@ -152,7 +191,7 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key.length > 1 && e.key !== 'Enter') return;
   e.preventDefault();
-  advance();
+  advance(!e.repeat);
 });
 
 // --- performing ---------------------------------------------------------------
@@ -170,6 +209,7 @@ function mapToStage(ix: number, iy: number): { x: number; y: number } {
 function speak(): void {
   phase = 'speaking';
   mood = 'speaking';
+  creak();
   const l = lesson();
   const p = mapToStage(GROOT_X, GROOT_Y - 140);
   grootSay = document.createElement('div');
@@ -181,7 +221,7 @@ function speak(): void {
   schedule(react, 1600);
 }
 
-function spawnBubble(speaker: SpeakerId, text: string, side: 'left' | 'right', index: number): void {
+function spawnBubble(speaker: SpeakerId, text: string, side: 'left' | 'right', index: number): HTMLElement {
   const el = document.createElement('div');
   el.className = `bubble ${side}`;
   el.style.top = `${BUBBLE_TOPS[index % BUBBLE_TOPS.length]}%`;
@@ -193,6 +233,15 @@ function spawnBubble(speaker: SpeakerId, text: string, side: 'left' | 'right', i
   body.textContent = text;
   el.append(name, body);
   bubblesEl2.append(el);
+  return el;
+}
+
+let lastBad = false;
+function flashMood(m: Mood, ms: number): void {
+  mood = m;
+  schedule(() => {
+    mood = phase === 'reacting' ? (lastBad ? 'shocked' : 'annoyed') : 'idle';
+  }, ms);
 }
 
 function react(): void {
@@ -203,10 +252,14 @@ function react(): void {
   }
   const l = lesson();
   chaos = Math.min(1, chaos + l.chaos);
-  const bad = l.chaos >= 0.15;
-  mood = bad ? 'shocked' : 'annoyed';
+  lastBad = l.chaos >= 0.15;
+  mood = lastBad ? 'shocked' : 'annoyed';
+  if (l.chaos >= 0.2) rumble();
   l.bubbles.forEach((b, i) => {
-    schedule(() => spawnBubble(b.speaker, b.text, b.side, i), 250 + i * 650);
+    schedule(() => {
+      spawnBubble(b.speaker, b.text, b.side, i);
+      gasp();
+    }, 250 + i * 650);
   });
   const done = 250 + l.bubbles.length * 650 + 1500;
   schedule(endLesson, done);
@@ -227,8 +280,61 @@ function endLesson(): void {
 
 muteBtn2.addEventListener('click', () => {
   muted = !muted;
+  setMuted(muted);
   muteBtn2.textContent = muted ? 'sound: off' : 'sound: on';
   muteBtn2.setAttribute('aria-pressed', String(muted));
+});
+
+// --- easter eggs: the set dressing is clickable ---
+const EGGS: Array<{ x0: number; y0: number; x1: number; y1: number; hit: () => void }> = [
+  {
+    // troll doll on the table
+    x0: 146,
+    y0: 188,
+    x1: 158,
+    y1: 208,
+    hit: () => {
+      squeak();
+      flashMood('annoyed', 1600);
+    },
+  },
+  {
+    // ALF sticker by the corner
+    x0: 290,
+    y0: 118,
+    x1: 302,
+    y1: 131,
+    hit: () => {
+      const el = spawnBubble('star', 'Hey. That is a limited edition.', 'left', 0);
+      schedule(() => el.remove(), 2600);
+    },
+  },
+  {
+    // cassette deck on the counter
+    x0: 350,
+    y0: 126,
+    x1: 382,
+    y1: 148,
+    hit: () => {
+      const dur = jingle();
+      const el = spawnBubble('mantis', 'I love this song!!', 'right', 0);
+      schedule(() => el.remove(), (dur + 1.6) * 1000);
+    },
+  },
+];
+canvasEl.addEventListener('pointerdown', (e) => {
+  const r = canvasEl.getBoundingClientRect();
+  const scale = Math.min(r.width / IW, r.height / IH);
+  const ox = (r.width - IW * scale) / 2;
+  const oy = (r.height - IH * scale) / 2;
+  const ix = (e.clientX - r.left - ox) / scale;
+  const iy = (e.clientY - r.top - oy) / scale;
+  for (const egg of EGGS) {
+    if (ix >= egg.x0 && ix <= egg.x1 && iy >= egg.y0 && iy <= egg.y1) {
+      egg.hit();
+      return;
+    }
+  }
 });
 
 // --- loop ------------------------------------------------------------------------

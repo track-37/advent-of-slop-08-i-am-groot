@@ -364,6 +364,47 @@ body {
   font-style: normal;
 }
 
+/* fake keyboard, touch devices only */
+#kbd {
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+body.coarse #kbd {
+  display: flex;
+}
+
+.krow {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+}
+
+.krow button {
+  width: 30px;
+  height: 38px;
+  border: 2px solid #000;
+  background: #1b2130;
+  color: #f2ead2;
+  font: inherit;
+  font-size: 0.8rem;
+  box-shadow: 0 3px 0 #000;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.krow button:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #000;
+  background: #26304a;
+}
+
+.krow:last-child button {
+  width: 96px;
+}
+
 /* the matrix refuses, visibly */
 #hint.refuse {
   color: #ff8f7a;
@@ -373,6 +414,12 @@ body {
 /* --- narrow screens ---------------------------------------------------------- */
 
 @media (max-width: 560px) {
+  /* the fixed badge owns the top row on narrow screens */
+  #topbar {
+    top: 46px;
+    max-width: 86%;
+  }
+
   .slot {
     width: 27px;
     height: 34px;
