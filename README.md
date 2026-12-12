@@ -63,7 +63,7 @@ easter eggs → preview and README. Plan approved before building; the art direc
 renderer, lighting, rework scope) were asked and answered up front.
 
 Tokens used by the build session (from the OpenCode session database, as of its final push):
-≈1.05M input / ≈58K output / ≈53K reasoning / ≈7.1M cache-read.
+≈1.21M input / ≈61K output / ≈57K reasoning / ≈8.6M cache-read.
 
 ## Commands
 
