@@ -99,4 +99,5 @@ export const LESSONS: Lesson[] = [
 ];
 
 // Vertical slots for bubbles, cycled by index so overlapping bubbles stagger.
-export const BUBBLE_TOPS = [8, 27, 46, 64, 80];
+// The first slot clears the lesson banner in the top-left corner.
+export const BUBBLE_TOPS = [14, 32, 50, 66, 80];

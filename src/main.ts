@@ -369,4 +369,14 @@ requestAnimationFrame(frame);
 (window as unknown as Record<string, unknown>).grootlab = {
   advance,
   state: () => ({ phase, filled, lessonIdx, chaos }),
+  setLesson: (i: number): void => {
+    clearPending();
+    bubblesEl2.replaceChildren();
+    grootSay = null;
+    mood = 'idle';
+    phase = 'typing';
+    lessonIdx = i;
+    resetSlots();
+    setLessonUi();
+  },
 };
